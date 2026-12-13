@@ -148,6 +148,38 @@ struct CoreTestRunner {
         check(L10n.tr("顶部横幅", choice: "en") == "Top bar", "English layout selector")
         check(L10n.tr("顶部横幅", choice: "zh-Hant") == "頂部橫幅", "Traditional Chinese layout selector")
         check(L10n.tr("顶部横幅", choice: "ja") == "トップバー", "Japanese layout selector")
-        print("All v1.9 tests passed: protocols, timeline, migrations, score deltas, language selection, English/Chinese/Japanese localization.")
+
+        // Sakura Liquid Glass models, standings extraction, ambient states, and localization.
+        check(HUDThemeMode.midnightSakura.rawValue == "midnightSakura" && HUDThemeMode.pearlSakura.rawValue == "pearlSakura",
+              "theme mode identifiers stable")
+        let themeRoundTrip = try JSONDecoder().decode(HUDThemeMode.self, from: JSONEncoder().encode(HUDThemeMode.pearlSakura))
+        check(themeRoundTrip == .pearlSakura, "theme mode Codable roundtrip")
+        check(ClockCore.ambientState(profile: staged, now: start.addingTimeInterval(-60)) == .preContest, "ambient state preContest")
+        check(ClockCore.ambientState(profile: staged, now: start.addingTimeInterval(60)) == .activePhase, "ambient state activePhase")
+        check(ClockCore.ambientState(profile: staged, now: stage2.date.addingTimeInterval(60)) == .finalPhase, "ambient state finalPhase")
+        check(ClockCore.ambientState(profile: staged, now: end.addingTimeInterval(1)) == .ended, "ambient state ended")
+        check(ClockCore.currentPhaseProgress(profile: staged, now: start.addingTimeInterval(-10)) == nil, "progress nil before start")
+        if let mid = ClockCore.currentPhaseProgress(profile: staged, now: start.addingTimeInterval(1800)) {
+            check(abs(mid - 0.5) < 0.001, "exact midpoint phase progress")
+        } else {
+            check(false, "expected midpoint phase progress")
+        }
+        check(ClockCore.currentPhaseProgress(profile: staged, now: end) == 1.0, "progress 1.0 at end")
+        check(hkResult.standings.count == 3 && hkResult.standings.first(where: { $0.isUserTeam })?.identifier == "S_DEMO_ALPHA",
+              "HKCTF standings extraction marks user team without distorting scores")
+        check(ctfdResult.standings.count == 2 && ctfdResult.standings.first(where: { $0.isUserTeam })?.name == "DemoBeta",
+              "CTFd standings extraction marks user team")
+        check(customResult.standings.count == 2 && customResult.standings.first(where: { $0.isUserTeam })?.score == 300,
+              "CustomJSON standings extraction preserves exact score")
+        // Legacy HUDVisibility without phaseProgress decodes cleanly
+        var legacyVisObj = try JSONSerialization.jsonObject(with: JSONEncoder().encode(v)) as! [String: Any]
+        legacyVisObj.removeValue(forKey: "phaseProgress")
+        let legacyVis = try JSONDecoder().decode(HUDVisibility.self, from: JSONSerialization.data(withJSONObject: legacyVisObj))
+        check(legacyVis.phaseProgress == true, "legacy HUDVisibility defaults phaseProgress to true")
+        check(L10n.tr("午夜樱晶", choice: "en") == "Midnight Sakura", "English theme label")
+        check(L10n.tr("珠光樱晶", choice: "en") == "Pearl Sakura", "English light theme label")
+        check(L10n.tr("午夜樱晶", choice: "zh-Hant") == "午夜櫻晶", "Traditional Chinese theme label")
+        check(L10n.tr("珠光樱晶", choice: "ja") == "Pearl Sakura", "Japanese light theme label")
+        print("All v2.0 Sakura Liquid Glass tests passed: protocols, timeline, migrations, standings, ambient states, theme modes, and localization.")
     }
 }

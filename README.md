@@ -100,7 +100,9 @@ The client is intended for public JSON feeds; it does not implement login sessio
 
 ## Appearance and localization
 
-The HUD supports a minimal mode, per-element visibility controls, separate background and text opacity settings, window-position persistence, click-through and a temporary position-adjustment mode.
+CTF HUD features the **Sakura Liquid Glass** visual language with two coordinated appearances: **Midnight Sakura** (default dark theme) and **Pearl Sakura** (frosted light theme), plus an option to follow the macOS system appearance.
+
+The HUD supports a floating panel and a fixed 42pt single-line top bar, minimal mode, per-element visibility controls (including an optional phase progress filament), separate background and text opacity settings, window-position persistence, click-through, and a temporary position-adjustment mode. Contest Control Center provides live esports telemetry charts (score trajectory, field comparison, and HKCERT dynamic scoring decay) and a live leaderboard view when a public scoreboard feed is connected.
 
 Interface language can be changed in Control Center without restarting. Translation resources are stored in `locales/`; additional translations and corrections are welcome.
 
@@ -120,11 +122,13 @@ Do not commit personal configuration files, API credentials or private competiti
 
 The project is primarily organized into:
 
-- `main.swift` — macOS menu-bar app, overlay and settings UI
-- `Core.swift` — competition models, countdowns, feed parsing and score comparisons
+- `main.swift` — macOS menu-bar app, overlay, and Contest Control Center
+- `SakuraDesignSystem.swift` — Sakura Liquid Glass color tokens, layered materials, motion primitives, and vector iconography
+- `SakuraTelemetryViews.swift` — Swift Charts telemetry views, live standings table, and phase progress filament
+- `Core.swift` — competition models, countdowns, feed parsing, standings extraction, and score comparisons
 - `Localization.swift` and `locales/` — translations and language selection
 - `build_app.sh` — build profiles and local installation
-- `Tests/` — core and window-lifecycle regression checks
+- `Tests/` — core, window-lifecycle, top-bar, and design-system regression checks
 
 Run the available checks with:
 

@@ -124,6 +124,21 @@ struct ScoreboardTeam: Equatable {
     var rank: Int?
     var category: String?
     var identifier: String? = nil // optional team_id or CTFd account_id
+    var isUserTeam: Bool = false
+
+    var stableID: String {
+        ClockCore.cleanName(identifier ?? name)
+    }
+}
+
+struct ScoreHistoryPoint: Codable, Equatable, Identifiable {
+    var id: UUID = UUID()
+    var timestamp: Date
+    var seriesKey: String
+    var teamName: String
+    var score: Double
+    var rank: Int?
+    var isUserTeam: Bool
 }
 
 struct ScoreSnapshot {
@@ -141,6 +156,7 @@ struct ScoreSnapshot {
     var overallRankTieCount = 1
     var categoryRankTieCount = 1
     var lastSolveAt: Date? = nil
+    var standings: [ScoreboardTeam] = []
 }
 
 // Positive rank improvement means moving toward rank #1. Scores may decrease
@@ -168,6 +184,20 @@ struct ScoreChanges: Equatable {
 enum HUDLayoutMode: String, Codable, CaseIterable {
     case floating
     case topBar
+}
+
+// Coordinated Sakura Liquid Glass appearances. Midnight Sakura is the default dark theme.
+enum HUDThemeMode: String, Codable, CaseIterable {
+    case midnightSakura
+    case pearlSakura
+    case system
+}
+
+enum CompetitionAmbientState: String, Equatable {
+    case preContest
+    case activePhase
+    case finalPhase
+    case ended
 }
 
 // Pure sizing logic, testable without AppKit on non-macOS hosts.
@@ -208,6 +238,38 @@ struct HUDVisibility: Codable, Equatable {
     var timezone = true
     var border = true
     var metricBackground = true
+    var phaseProgress = true
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        brandIcon = try c.decodeIfPresent(Bool.self, forKey: .brandIcon) ?? true
+        eventName = try c.decodeIfPresent(Bool.self, forKey: .eventName) ?? true
+        liveIndicator = try c.decodeIfPresent(Bool.self, forKey: .liveIndicator) ?? true
+        clickThroughStatus = try c.decodeIfPresent(Bool.self, forKey: .clickThroughStatus) ?? true
+        moveHint = try c.decodeIfPresent(Bool.self, forKey: .moveHint) ?? true
+        nextLabel = try c.decodeIfPresent(Bool.self, forKey: .nextLabel) ?? true
+        nextCountdown = try c.decodeIfPresent(Bool.self, forKey: .nextCountdown) ?? true
+        nextTime = try c.decodeIfPresent(Bool.self, forKey: .nextTime) ?? true
+        endLabel = try c.decodeIfPresent(Bool.self, forKey: .endLabel) ?? true
+        endCountdown = try c.decodeIfPresent(Bool.self, forKey: .endCountdown) ?? true
+        endTime = try c.decodeIfPresent(Bool.self, forKey: .endTime) ?? true
+        divider = try c.decodeIfPresent(Bool.self, forKey: .divider) ?? true
+        overallRank = try c.decodeIfPresent(Bool.self, forKey: .overallRank) ?? true
+        groupRank = try c.decodeIfPresent(Bool.self, forKey: .groupRank) ?? true
+        currentScore = try c.decodeIfPresent(Bool.self, forKey: .currentScore) ?? true
+        overallRankDelta = try c.decodeIfPresent(Bool.self, forKey: .overallRankDelta) ?? true
+        groupRankDelta = try c.decodeIfPresent(Bool.self, forKey: .groupRankDelta) ?? true
+        scoreDelta = try c.decodeIfPresent(Bool.self, forKey: .scoreDelta) ?? true
+        latestSubmission = try c.decodeIfPresent(Bool.self, forKey: .latestSubmission) ?? true
+        lastUpdated = try c.decodeIfPresent(Bool.self, forKey: .lastUpdated) ?? true
+        feedStatus = try c.decodeIfPresent(Bool.self, forKey: .feedStatus) ?? true
+        timezone = try c.decodeIfPresent(Bool.self, forKey: .timezone) ?? true
+        border = try c.decodeIfPresent(Bool.self, forKey: .border) ?? true
+        metricBackground = try c.decodeIfPresent(Bool.self, forKey: .metricBackground) ?? true
+        phaseProgress = try c.decodeIfPresent(Bool.self, forKey: .phaseProgress) ?? true
+    }
 }
 
 
@@ -283,6 +345,53 @@ enum ClockCore {
             .filter({ $0.kind != "end" && $0.date < end })
             .map(\.date).max() else { return false }
         return now >= finalPhaseStart
+    }
+
+    static func ambientState(profile: ContestProfile, now: Date) -> CompetitionAmbientState {
+        let ends = profile.milestones.filter { $0.kind == "end" }.map(\.date)
+        let starts = profile.milestones.filter { $0.kind == "start" }.map(\.date)
+        if let end = ends.max(), now >= end {
+            return .ended
+        }
+        if let start = starts.min(), now < start {
+            return .preContest
+        }
+        if let end = ends.max(),
+           let finalStart = profile.milestones
+            .filter({ $0.kind != "end" && $0.date < end })
+            .map(\.date).max(),
+           now >= finalStart {
+            return .finalPhase
+        }
+        return .activePhase
+    }
+
+    static func currentPhaseProgress(profile: ContestProfile, now: Date) -> Double? {
+        let sorted = profile.milestones.sorted { $0.date < $1.date }
+        guard let first = sorted.first, let last = sorted.last else { return nil }
+        if now < first.date { return nil }
+        if now >= last.date { return 1.0 }
+        guard let prev = sorted.last(where: { $0.date <= now }),
+              let next = sorted.first(where: { $0.date > now }) else { return nil }
+        let span = next.date.timeIntervalSince(prev.date)
+        guard span > 0 else { return 1.0 }
+        return min(1.0, max(0.0, now.timeIntervalSince(prev.date) / span))
+    }
+
+    static func extractStandingsWindow(_ ordered: [ScoreboardTeam]) -> [ScoreboardTeam] {
+        guard !ordered.isEmpty else { return [] }
+        var indices = Set<Int>()
+        for i in 0..<min(15, ordered.count) {
+            indices.insert(i)
+        }
+        if let userIdx = ordered.firstIndex(where: { $0.isUserTeam }) {
+            let lower = max(0, userIdx - 4)
+            let upper = min(ordered.count - 1, userIdx + 4)
+            for i in lower...upper {
+                indices.insert(i)
+            }
+        }
+        return indices.sorted().map { ordered[$0] }
     }
 
     static func dueAlerts(profile: ContestProfile, previous: Date?, now: Date, fired: Set<String>) -> [(key: String, stage: Milestone, minutes: Int)] {
@@ -388,13 +497,29 @@ enum ClockCore {
             let overallTies = overallRank.map { target in
                 entries.filter { intValue($0["rank"]) == target }.count
             } ?? 1
+            let hkStandingsOrdered: [ScoreboardTeam] = entries.compactMap { row in
+                let rawID = (row["team_id"] as? String) ?? ""
+                let display = (row["display_name"] as? String) ?? rawID
+                guard !display.isEmpty else { return nil }
+                let rowCode = String(rawID.prefix(1)).uppercased()
+                let isMatch = cleanName(rawID) == key || cleanName(display) == key
+                return ScoreboardTeam(
+                    name: display,
+                    score: doubleValue(row["score"]),
+                    rank: intValue(row["rank"]),
+                    category: groupCodes.contains(rowCode) ? rowCode : nil,
+                    identifier: rawID.isEmpty ? nil : rawID,
+                    isUserTeam: isMatch
+                )
+            }.sorted { ($0.rank ?? Int.max, -($0.score ?? -1), $0.name) < ($1.rank ?? Int.max, -($1.score ?? -1), $1.name) }
             return ScoreSnapshot(rank: overallRank, categoryRank: groupRank,
                                  score: teamScore, submissions: [], status: "已同步",
                                  categoryRankDerived: groupRank != nil,
                                  rankDerived: false,
                                  overallRankTieCount: max(1, overallTies),
                                  categoryRankTieCount: max(1, tieCount),
-                                 lastSolveAt: lastSolve)
+                                 lastSolveAt: lastSolve,
+                                 standings: extractStandingsWindow(hkStandingsOrdered))
         }
 
         func identifier(_ item: [String: Any]) -> String? {
@@ -454,9 +579,16 @@ enum ClockCore {
                                        points: intValue(item["points"]))
             }.sorted { $0.time > $1.time }
         }
+        let enrichedStandings: [ScoreboardTeam] = ordered.enumerated().map { idx, entry in
+            var copy = entry
+            if copy.rank == nil { copy.rank = idx + 1 }
+            copy.isUserTeam = matches(entry)
+            return copy
+        }
         return ScoreSnapshot(rank: overall, categoryRank: categoryRank, score: team.score,
                              submissions: submissions, status: "已同步",
                              categoryRankDerived: categoryRank != nil && officialCategoryRank == nil && derivedCategoryRank != nil,
-                             rankDerived: team.rank == nil && derivedOverall != nil)
+                             rankDerived: team.rank == nil && derivedOverall != nil,
+                             standings: extractStandingsWindow(enrichedStandings))
     }
 }

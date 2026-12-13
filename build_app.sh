@@ -149,8 +149,8 @@ compile_profile() {
 
   echo "🍎 编译 $target_profile：swiftc $*"
   if ! /usr/bin/xcrun swiftc "$@" \
-      -framework AppKit -framework SwiftUI -framework UserNotifications \
-      Core.swift Localization.swift main.swift -o "$EXE"; then
+      -framework AppKit -framework SwiftUI -framework Charts -framework UserNotifications \
+      Core.swift Localization.swift SakuraDesignSystem.swift SakuraTelemetryViews.swift main.swift -o "$EXE"; then
     /bin/rm -rf "$APP"
     return 1
   fi

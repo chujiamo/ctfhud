@@ -7,9 +7,10 @@ cd "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 from pathlib import Path
 import re, sys
 base = Path.cwd()
-files = [base/'Core.swift', base/'Localization.swift', base/'main.swift', base/'Tests/CoreTests.swift', base/'Tests/WindowLifecycleTests.py', base/'Tests/TopBarSourceTests.py',
+files = [base/'Core.swift', base/'Localization.swift', base/'SakuraDesignSystem.swift', base/'SakuraTelemetryViews.swift', base/'main.swift',
+         base/'Tests/CoreTests.swift', base/'Tests/WindowLifecycleTests.py', base/'Tests/TopBarSourceTests.py', base/'Tests/SakuraDesignTests.py',
          base/'locales/en.json', base/'locales/zh-Hant.json', base/'locales/ja.json',
-         base/'README.md', base/'build_app.sh', base/'.gitignore', base/'release_check.sh']
+         base/'README.md', base/'LICENSE', base/'build_app.sh', base/'.gitignore', base/'release_check.sh']
 missing = [p.name for p in files if not p.is_file()]
 if missing:
     sys.exit('Missing release files: ' + ', '.join(missing))
@@ -28,6 +29,8 @@ if found:
 # A release bundle must never include local config and session captures.
 allowed = {p.resolve() for p in files}
 for p in base.rglob('*'):
+    if '.git' in p.relative_to(base).parts:
+        continue
     if p.is_file() and p.resolve() not in allowed:
         found.append(p.relative_to(base).as_posix())
 if found:
@@ -49,6 +52,6 @@ for code in ('en', 'zh-Hant', 'ja'):
 print('Privacy/source packaging and language-pack checks passed.')
 PY
 if command -v swiftc >/dev/null 2>&1; then
-    swiftc -parse Core.swift Localization.swift main.swift Tests/CoreTests.swift
+    swiftc -parse Core.swift Localization.swift SakuraDesignSystem.swift SakuraTelemetryViews.swift main.swift Tests/CoreTests.swift
     echo 'Swift source syntax parse passed.'
 fi
